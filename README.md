@@ -41,6 +41,31 @@ The script:
 6. prints `=== BUG REPRODUCED ===` with the tool error, and shows that
    `[workflow] resumed with answer: ...` was never logged.
 
+### Sample output
+
+```text
+Executing workflow as tool { workflow: 'askUserWorkflow', runId: '773f836e-0230-4244-801b-d0a274f24cda', ... }
+[workflow] suspending to ask: What do you want for lunch?
+[repro] agent suspended, asking the user: { "suspendPayload": { "question": "What do you want for lunch?" }, ... }
+[repro] resuming with the answer...
+Executing workflow as tool { workflow: 'askUserWorkflow', runId: '54c06b2a-063a-4cdd-a192-ae97899c006e', ... }
+
+=== BUG REPRODUCED ===
+Resume failed instead of continuing the suspended workflow.
+The answer never reached the workflow ("[workflow] resumed with answer" was never logged).
+Tool error: [Agent:Repro Agent] - Failed workflow tool execution
+
+Why it fails — the workflow runId was not preserved across suspension:
+  suspended workflow run (snapshot key): 773f836e-0230-4244-801b-d0a274f24cda
+  runId used on resume:                  54c06b2a-063a-4cdd-a192-ae97899c006e
+  The resume call generated a fresh random runId instead of reusing the snapshot key,
+  so Run.resume() finds no snapshot ("No snapshot found for this workflow run") and the tool fails.
+```
+
+Note the two `Executing workflow as tool` debug lines (from `@mastra/core`'s own
+logger): the resume call runs the workflow tool under a **different, freshly
+generated runId** — the snapshot saved under the first runId is never found.
+
 ## Root cause (traced in @mastra/core source)
 
 To resume, the workflow tool wrapper needs the suspended run's id back:

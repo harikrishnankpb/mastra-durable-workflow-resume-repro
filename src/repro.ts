@@ -19,6 +19,7 @@ import { randomUUID } from 'node:crypto';
 import { Agent } from '@mastra/core/agent';
 import { createDurableAgent } from '@mastra/core/agent/durable';
 import { EventEmitterPubSub } from '@mastra/core/events';
+import { ConsoleLogger } from '@mastra/core/logger';
 import { Mastra } from '@mastra/core/mastra';
 import { MockStore } from '@mastra/core/storage';
 import { MastraLanguageModelV2Mock } from '@mastra/core/test-utils/llm-mock';
@@ -116,8 +117,26 @@ const baseAgent = new Agent({
 const pubsub = new EventEmitterPubSub();
 const durableAgent = createDurableAgent({ agent: baseAgent, pubsub });
 
+// Debug logger, filtered to the log line that proves the mechanism:
+// "Executing workflow as tool" prints the runId each workflow-tool call uses.
+// We also capture those runIds so the verdict can show the mismatch —
+// the resume call generates a fresh random runId instead of reusing the one
+// the suspended workflow's snapshot was persisted under.
+const workflowToolRunIds: string[] = [];
+const logger = new ConsoleLogger({
+  level: 'debug',
+  filter: ({ message, args }: any) => {
+    if (typeof message === 'string' && message.includes('Executing workflow as tool')) {
+      const runId = (args?.[0] as any)?.runId;
+      if (runId) workflowToolRunIds.push(runId);
+      return true;
+    }
+    return false;
+  },
+});
+
 new Mastra({
-  logger: false,
+  logger,
   storage: new MockStore(),
   agents: { 'repro-agent': durableAgent as any },
 });
@@ -173,6 +192,18 @@ async function main() {
     console.error('The answer never reached the workflow ("[workflow] resumed with answer" was never logged).');
     for (const message of toolErrors) console.error('Tool error:', message);
     if (errorData) console.error('Stream error:', JSON.stringify(errorData, null, 2));
+    if (workflowToolRunIds.length >= 2) {
+      const [firstRunId, resumeRunId] = workflowToolRunIds;
+      console.error('\nWhy it fails — the workflow runId was not preserved across suspension:');
+      console.error(`  suspended workflow run (snapshot key): ${firstRunId}`);
+      console.error(`  runId used on resume:                  ${resumeRunId}`);
+      console.error(
+        '  The resume call generated a fresh random runId instead of reusing the snapshot key,',
+      );
+      console.error(
+        '  so Run.resume() finds no snapshot ("No snapshot found for this workflow run") and the tool fails.',
+      );
+    }
     process.exit(1);
   }
   console.log('\n=== NO BUG ===');
