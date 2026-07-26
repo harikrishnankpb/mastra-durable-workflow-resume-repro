@@ -89,7 +89,10 @@ On resume the wrapper therefore gets no `suspendedToolRunId`, mints a fresh
 (`workflows/workflow.ts`: "No snapshot found for this workflow run"), which the
 wrapper converts to `AGENT_WORKFLOW_TOOL_EXECUTION_FAILED`.
 
-Related but distinct: #19699 and #19873 (Inngest-engine resume issues). This
+Related but distinct:
+[mastra-ai/mastra#19699](https://github.com/mastra-ai/mastra/issues/19699) and
+[mastra-ai/mastra#19873](https://github.com/mastra-ai/mastra/issues/19873)
+(Inngest-engine resume issues). This
 bug is in `@mastra/core`'s durable loop itself and reproduces without Inngest,
 and specifically affects workflow-as-tool suspension (the answer *is* delivered;
 the snapshot key is lost).
